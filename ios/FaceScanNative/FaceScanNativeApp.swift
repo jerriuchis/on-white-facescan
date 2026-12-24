@@ -93,7 +93,7 @@ struct FaceScanHome: View {
             HStack {
                 Text("ON WHITE").font(.system(size: 36, weight: .black)).tracking(-3)
                 Spacer()
-                Text("FACESCAN\nNATIVE / 01").font(.caption2.weight(.heavy)).tracking(1)
+                Text("FACESCAN\nNATIVE / 03").font(.caption2.weight(.heavy)).tracking(1)
                     .multilineTextAlignment(.trailing)
             }
             Rectangle().fill(ink).frame(height: 1)
@@ -147,7 +147,7 @@ struct FaceScanHome: View {
                 .accessibilityLabel("Camera status: \(store.status)")
             Text("Only one participant in frame. Once a session stops or loses its tracking anchor, export and clear before starting a new one.")
                 .font(.caption).foregroundStyle(.secondary)
-            if !store.active && store.captures.isEmpty {
+            if !store.active && !store.starting && store.captures.isEmpty {
                 secondary("Try synthetic demo") { store.loadDemo() }
             }
         }
@@ -157,12 +157,15 @@ struct FaceScanHome: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Capture protocol").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Text("\(store.progress) of 12").font(.caption.weight(.semibold)).monospacedDigit()
+                Text("\(store.progress) of \(store.studyProgress.requiredCaptures)").font(.caption.weight(.semibold)).monospacedDigit()
             }
-            ProgressView(value: Double(store.progress), total: 12).tint(ink)
+            ProgressView(value: Double(store.progress), total: Double(store.studyProgress.requiredCaptures)).tint(ink)
+            Text(store.studyProgress.complete ? "Capture protocol complete — not clinical validation." : store.studyProgress.neutralReady ? "Complete three separate scans of each remaining expression." : "Complete 3 separate rest scans before moving to expressions.")
+                .font(.caption).foregroundStyle(.secondary)
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
                 ForEach(FacialPose.allCases) { p in
-                    let available = p == .rest || store.hasNeutral
+                    let available = store.canChoose(p)
+                    let done = store.count(for: p) >= StudyProgress.targetRepeats
                     Button {
                         store.choose(p); displayPose = p
                     } label: {
@@ -170,7 +173,8 @@ struct FaceScanHome: View {
                             HStack {
                                 Text(p.rawValue).font(.caption.weight(.semibold))
                                 Spacer()
-                                if store.pose == p { Image(systemName: "checkmark.circle.fill").font(.caption) }
+                                if done { Image(systemName: "checkmark.circle.fill").font(.caption) }
+                                else if store.pose == p { Image(systemName: "circle.inset.filled").font(.caption) }
                             }
                             Text("\(store.count(for: p)) / 3").font(.system(size: 23, weight: .bold)).monospacedDigit()
                             HStack(spacing: 3) {
@@ -180,12 +184,23 @@ struct FaceScanHome: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(surface, in: RoundedRectangle(cornerRadius: 8))
                             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(store.pose == p ? ink : .clear, lineWidth: 1.6))
-                            .opacity(available ? 1 : 0.42)
+                            .opacity(available || done ? 1 : 0.42)
                     }.buttonStyle(.plain).disabled(!available)
                         .accessibilityLabel("\(p.rawValue), \(store.count(for: p)) of 3")
                 }
             }
-            Text(store.pose.instruction).font(.subheadline)
+            if store.studyProgress.complete {
+                Text("All planned scans recorded. Select an expression in analysis below or export your results.")
+                    .font(.subheadline)
+            } else if store.needsRepeatPreparation {
+                Text("Relax your face completely. When ready, prepare the next capture: \(store.pose.rawValue).")
+                    .font(.subheadline.weight(.semibold))
+                primary("I relaxed — prepare next scan", disabled: !store.active) { store.prepareNextRepeat() }
+                Text("This is an operator confirmation, not automated verification of a new expression.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text(store.pose.instruction).font(.subheadline)
+            }
             if let candidate = store.candidate {
                 HStack {
                     Text(candidate.stable ? "Stable window ready" : candidate.ready ? "Hold steady" : "Collecting frames").font(.caption.weight(.bold))
@@ -199,11 +214,13 @@ struct FaceScanHome: View {
                     metric("Range variation", MeshMath.format(candidate.quality.estimatedDistanceVariationPercent, digits: 1)+"%")
                     metric("Rotation drift", MeshMath.format(candidate.quality.rotationDriftDegrees, digits: 1)+"°")
                 }
-            } else {
-                Text("Waiting for a new stable frame window.").font(.caption).foregroundStyle(.secondary)
+            } else if !store.needsRepeatPreparation && !store.studyProgress.complete {
+                Text(store.active ? "Waiting for a new stable frame window." : "Start the camera to collect fresh frames.").font(.caption).foregroundStyle(.secondary)
             }
-            primary("Record \(store.pose.rawValue) scan", disabled: !store.canRecord) { store.record(); displayPose = store.pose }
-            secondary(store.armed ? "Cancel auto capture" : "Arm one-shot auto capture", disabled: !store.active || (store.pose != .rest && !store.hasNeutral)) { store.toggleAuto() }
+            if !store.studyProgress.complete && !store.needsRepeatPreparation {
+                primary("Record \(store.pose.rawValue) scan", disabled: !store.canRecord) { store.record() }
+                secondary(store.armed ? "Cancel auto capture" : "Arm one-shot auto capture", disabled: !store.canArm) { store.toggleAuto() }
+            }
             Text(store.armed ? "Armed — records once when a stable window is available." : "Return to neutral between repeats. *Model-coordinate millimeters are not clinically calibrated distances.")
                 .font(.caption).foregroundStyle(.secondary)
         }
@@ -226,6 +243,14 @@ struct FaceScanHome: View {
                 Text("SYNTHETIC DEMO — simulated values only").font(.caption.weight(.bold)).foregroundStyle(accent)
             }
             Text("\(analysis.count) selected captures · \(analysis.neutralCount) neutral captures").font(.caption).foregroundStyle(.secondary)
+            if displayPose == .rest && analysis.count > 0 {
+                Text("Rest is compared with its own mean: displacement is zero by definition. Repeat scatter is the useful consistency measure.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if !store.studyProgress.complete {
+                Text("Incomplete protocol — interpret available results as preliminary.")
+                    .font(.caption.weight(.semibold)).foregroundStyle(accent)
+            }
             if let neutral = analysis.neutralMesh, let expression = analysis.expressionMesh,
                let displacement = analysis.displacementModelMM {
                 Toggle("Show movement magnitude", isOn: $magnitudeMap).font(.subheadline).tint(ink)
@@ -291,7 +316,17 @@ struct FaceScanHome: View {
                      store.demoMode ? "SYNTHETIC DEMO — simulated values only" : "ARKit estimated 3D mesh study",
                      "Non-patient research only. Not calibrated for clinical measurement or treatment.",
                      "Distances are model-coordinate mm. Coefficients do not measure muscle force.",
-                     "Total captures: \(store.recordCount)", ""]
+                     "Total captures: \(store.recordCount)",
+                     "Protocol: \(store.studyProgress.complete ? "COMPLETE" : "INCOMPLETE") (\(store.progress)/\(store.studyProgress.requiredCaptures) planned captures)",
+                     "Counts alone do not prove repeat independence, physical accuracy, or clinical validity.",
+                     "Rest displacement compares the rest mean with itself; zero by definition. Repeat scatter is unavailable with fewer than two captures.", ""]
+        if !store.studyProgress.complete {
+            for p in FacialPose.allCases {
+                let missing = store.studyProgress.missingCounts[p.rawValue] ?? 0
+                if missing > 0 { lines.append("Missing \(p.rawValue): \(missing)") }
+            }
+            lines.append("")
+        }
         for p in FacialPose.allCases {
             let a = PoseAnalysis(pose:p,captures:store.captures)
             lines += [p.rawValue + " (n=\(a.count); neutral n=\(a.neutralCount))",

@@ -17,7 +17,8 @@ final class CaptureStore: ObservableObject {
     @Published private(set) var topology: [Int] = []
     @Published private(set) var armed = false
     @Published private(set) var demoMode = false
-    @Published var pose: FacialPose = .rest
+    @Published private(set) var needsRepeatPreparation = false
+    @Published private(set) var pose: FacialPose = .rest
     private var buffer = StableWindow()
     private var token = 0
     private var lastArrival = -Double.infinity
@@ -27,12 +28,14 @@ final class CaptureStore: ObservableObject {
 
     let supported = ARFaceTrackingConfiguration.isSupported
     let trueDepthAvailable = AVCaptureDevice.default(.builtInTrueDepthCamera, for: .video, position: .front) != nil
-    var hasNeutral: Bool { captures.contains { $0.pose == .rest } }
+    var studyProgress: StudyProgress { StudyProgress(captures: captures) }
     var recordCount: Int { captures.count }
-    var progress: Int { FacialPose.allCases.reduce(0) { $0 + min(3, count(for: $1)) } }
+    var progress: Int { studyProgress.completedCaptures }
+    var canArm: Bool { active && !needsRepeatPreparation && studyProgress.canCapture(pose) }
+    func canChoose(_ pose: FacialPose) -> Bool { active && studyProgress.canCapture(pose) }
     var canRecord: Bool {
-        active && candidate?.stable == true && CACurrentMediaTime() - lastArrival < 0.35 &&
-        CACurrentMediaTime() - lastCaptureTime >= 1 && (pose == .rest || hasNeutral)
+        canArm && candidate?.stable == true && CACurrentMediaTime() - lastArrival < 0.35 &&
+        CACurrentMediaTime() - lastCaptureTime >= 1
     }
     func count(for pose: FacialPose) -> Int { captures.filter { $0.pose == pose }.count }
 
@@ -52,6 +55,7 @@ final class CaptureStore: ObservableObject {
                 guard granted else { self.status = "Camera access denied. Allow it in Settings to scan."; return }
                 self.resetWindow()
                 self.activeFaceID = nil
+                self.needsRepeatPreparation = false
                 self.active = true
                 self.status = "Center your face, then hold your expression steady."
             }
@@ -60,18 +64,26 @@ final class CaptureStore: ObservableObject {
     func stop(message: String = "Camera off") {
         token += 1
         if active || starting { status = message }
-        starting = false; active = false; armed = false
+        starting = false; active = false; armed = false; needsRepeatPreparation = false
         resetWindow()
         activeFaceID = nil
     }
     func choose(_ newPose: FacialPose) {
-        guard newPose == .rest || hasNeutral else { return }
+        guard canChoose(newPose) else { return }
         if newPose != pose { pose = newPose; armed = false; resetWindow() }
     }
     func toggleAuto() {
-        guard active, pose == .rest || hasNeutral else { return }
+        guard canArm else { return }
         armed.toggle()
         resetWindow()
+    }
+    /// Operator confirms they relaxed; this is not an automated expression check.
+    func prepareNextRepeat() {
+        guard active, needsRepeatPreparation, studyProgress.canCapture(pose) else { return }
+        needsRepeatPreparation = false
+        armed = false
+        resetWindow()
+        status = "Prepare \(pose.rawValue), then hold steady for a fresh scan."
     }
     private func resetWindow() {
         buffer.reset(); candidate = nil; lastArrival = -.infinity
@@ -97,6 +109,8 @@ final class CaptureStore: ObservableObject {
             stop(message: "Mesh topology changed. Export and clear before scanning again.")
             return
         }
+        // Check tracking continuity above even while awaiting the operator.
+        guard !needsRepeatPreparation, !studyProgress.complete else { return }
         lastArrival = CACurrentMediaTime()
         if buffer.append(sample) { candidate = buffer.result }
         else if buffer.samples.isEmpty { candidate = nil }
@@ -116,7 +130,14 @@ final class CaptureStore: ObservableObject {
         lastCaptureTime = CACurrentMediaTime()
         armed = false
         resetWindow()
-        status = "Recorded \(pose.rawValue) #\(item.repeatNumber). Relax before the next repeat."
+        let recordedPose = item.pose
+        if studyProgress.complete {
+            stop(message: "All 12 research captures recorded. Camera stopped. Export the report or review a pose.")
+        } else {
+            if !studyProgress.canCapture(pose), let next = studyProgress.nextPose { pose = next }
+            needsRepeatPreparation = true
+            status = "Recorded \(recordedPose.rawValue) #\(item.repeatNumber). Relax before the next scan."
+        }
     }
     // Keep the capture camera stationary and fail closed if updates stall.
     func refreshFreshness() {
@@ -134,7 +155,7 @@ final class CaptureStore: ObservableObject {
         NativeReport(source: sessionSource, generatedAt: Date(), triangleIndices: topology, captures: captures)
     }
     func loadDemo() {
-        guard !active, captures.isEmpty else { return }
+        guard !active, !starting, captures.isEmpty else { return }
         demoMode = true; sessionSource = "synthetic"
         let demo = SyntheticMesh.makeCaptures()
         captures = demo.captures; topology = demo.indices; pose = .smile

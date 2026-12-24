@@ -1,4 +1,4 @@
-# ON WHITE FaceScan Native / 02 — Motion + TrueDepth Lab
+# ON WHITE FaceScan Native / 03 — Guided Motion + TrueDepth Lab
 
 Native SwiftUI + Apple ARKit and AVFoundation research prototype for synthetic or non-patient testing. The existing browser version remains at the repository root. This is source code for a separate iPhone app, not a signed IPA or App Store release.
 
@@ -9,7 +9,7 @@ Native SwiftUI + Apple ARKit and AVFoundation research prototype for synthetic o
 3. Select an iPhone simulator and Run for the synthetic demo. The simulator does not provide ARKit face tracking.
 4. For a physical iPhone running iOS 17 or later, connect or pair the device, select it as the run destination, choose your Apple development team in Signing & Capabilities, and let Xcode manage signing. If the bundle identifier is unavailable, change it to one under your control. Enable Developer Mode on the iPhone if prompted by Xcode.
 5. On supported hardware, launch, select Motion or Depth Lab, grant camera permission, and start the selected camera. Only the consenting research volunteer should be in frame; the app does not identify participants.
-6. Do **Rest** first, then three independent repeats each of Brow raise, Frown and Smile. Hold until the stable-window indicator is ready, then record or explicitly arm one automatic capture. Return to neutral after each repeat.
+6. Record **three Rest** captures first. After each successful capture, return to neutral and explicitly confirm that you relaxed before starting a fresh capture window; the app does not verify the expression or independence of a repeat. After the baseline is complete, record three each of Brow raise, Frown and Smile (the app advances automatically when a pose reaches three and allows selection among unfinished expressions). Hold until the stable-window indicator is ready, then record or explicitly arm one automatic capture. The protocol stops recording and closes the Motion camera after 12 accepted captures.
 7. Inspect mean mesh movement, per-vertex magnitude, within-capture frame jitter and repeat scatter. Export JSON or a text summary into a private location and clear the session.
 
 ## TrueDepth Lab: sensor-derived reference testing
@@ -48,7 +48,7 @@ The temporal window uses at least eight valid samples spanning at least 600 ms, 
 
 Comparisons use corresponding vertices in the selected-expression mean mesh and mean neutral mesh. Euclidean distance is shown in **model-coordinate mm** (ARKit estimated model meters multiplied by 1,000), not verified physical tissue displacement. Repeat scatter is RMS vertex deviation from the pose's mean mesh. Frame scatter and repeat scatter are distinct measures of internal consistency. The magnitude map is a 2D projection of model vertex differences, not a clinical heatmap.
 
-Native reports use a distinct `on-white-arkit-research-v1` schema: estimated model vertices, mesh triangle indices, expression coefficients, capture-quality metadata, repeat numbers and a synthetic-vs-ARKit source label. Browser V2–V4 image-plane ratios and native mesh data are not directly interchangeable. Native motion reports can be exported but not imported into this initial app. Depth Lab exports a separate sensor-depth schema.
+Native reports use a distinct `on-white-arkit-research-v1` schema: estimated model vertices, mesh triangle indices, expression coefficients, capture-quality metadata, repeat numbers and a synthetic-vs-ARKit source label. The additive `acquisitionProtocol` and `protocolProgress` fields identify guided-repeat-v1, missing counts and completion. Incomplete exports remain available but are explicitly labeled. Protocol completion is a count-based administrative milestone, not a validated accuracy or clinical threshold. Rest displacement is the rest mean compared with itself, so zero is expected; repeat scatter (available with two or more scans) is more informative. Browser V2–V4 image-plane ratios and native mesh data are not directly interchangeable. Native motion reports can be exported but not imported into this initial app. Depth Lab exports a separate sensor-depth schema.
 
 ## Privacy and limitations
 

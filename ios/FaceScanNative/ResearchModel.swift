@@ -62,6 +62,37 @@ struct MeshCapture: Codable, Identifiable {
     let trueDepthHardwareAvailable: Bool
 }
 
+/// Capture-count completion only, not proof of repeat independence or measurement accuracy.
+struct StudyProgress: Encodable {
+    static let targetRepeats = 3
+    let counts: [String: Int]
+    let missingCounts: [String: Int]
+    let requiredRepeatsPerPose: Int
+    let completedCaptures: Int
+    let requiredCaptures: Int
+    let neutralReady: Bool
+    let complete: Bool
+
+    init(captures: [MeshCapture]) {
+        let target = Self.targetRepeats
+        let counts = Dictionary(uniqueKeysWithValues: FacialPose.allCases.map { pose in
+            (pose.rawValue, captures.filter { $0.pose == pose }.count)
+        })
+        self.counts = counts
+        missingCounts = counts.mapValues { max(0, target - $0) }
+        requiredRepeatsPerPose = target
+        completedCaptures = counts.values.reduce(0) { $0 + min(target, $1) }
+        requiredCaptures = FacialPose.allCases.count * target
+        neutralReady = (counts[FacialPose.rest.rawValue] ?? 0) >= target
+        complete = counts.values.allSatisfy { $0 >= target }
+    }
+    func count(for pose: FacialPose) -> Int { counts[pose.rawValue] ?? 0 }
+    func canCapture(_ pose: FacialPose) -> Bool {
+        count(for: pose) < Self.targetRepeats && (pose == .rest || neutralReady)
+    }
+    var nextPose: FacialPose? { FacialPose.allCases.first { canCapture($0) } }
+}
+
 struct NativeReport: Encodable {
     let schema = "on-white-arkit-research-v1"
     let prototype = true
@@ -71,6 +102,16 @@ struct NativeReport: Encodable {
     let generatedAt: Date
     let triangleIndices: [Int]
     let captures: [MeshCapture]
+    let acquisitionProtocol = "guided-repeat-v1"
+    let protocolProgress: StudyProgress
+
+    init(source: String, generatedAt: Date, triangleIndices: [Int], captures: [MeshCapture]) {
+        self.source = source
+        self.generatedAt = generatedAt
+        self.triangleIndices = triangleIndices
+        self.captures = captures
+        self.protocolProgress = StudyProgress(captures: captures)
+    }
 }
 
 enum MeshMath {
