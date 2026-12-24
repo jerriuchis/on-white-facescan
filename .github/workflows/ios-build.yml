@@ -1,0 +1,22 @@
+name: Native iOS build and model checks
+on:
+  push:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios-build.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Model math checks
+        run: |
+          swiftc ios/FaceScanNative/ResearchModel.swift ios/Tests/ResearchModelChecks.swift -o /tmp/facescan-model-checks
+          /tmp/facescan-model-checks
+      - name: Compile unsigned iPhone simulator app
+        run: |
+          xcodebuild -project ios/FaceScanNative.xcodeproj -scheme FaceScanNative -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/facescan-build CODE_SIGNING_ALLOWED=NO build

@@ -2,6 +2,10 @@
 
 A browser-based facial movement research prototype for synthetic or non-patient testing only. [Open the app](https://jerriuchis.github.io/on-white-facescan/).
 
+## Native iPhone prototype
+
+[ON WHITE FaceScan Native / 01](ios/README.md) is a separate SwiftUI + ARKit Xcode project with estimated 3D face mesh tracking, guided capture, research exports and a synthetic demo. Requires Apple development signing for physical-device installation. The web app remains unchanged.
+
 ## Workflow
 1. Open the app in an HTTPS browser (or serve this folder locally).
 2. Import an existing V2, V3 or V4 JSON report, or start the camera.
