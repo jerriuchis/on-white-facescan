@@ -6,6 +6,10 @@ A browser-based facial movement research prototype for synthetic or non-patient 
 
 [ON WHITE FaceScan Native / 02](ios/README.md) is a separate SwiftUI Xcode project with two modes: ARKit Motion for estimated 3D face tracking, and the AVFoundation TrueDepth Lab for calibrated, sampled sensor depth, point clouds and rigid reference-object research tests. Includes local exports and synthetic demos. Requires Apple development signing for physical-device installation. The web app remains unchanged.
 
+## Add the web research app to iPhone Home Screen
+
+Open the [browser app](https://jerriuchis.github.io/on-white-facescan/) in Safari, use Share → Add to Home Screen, and enable Open as Web App if offered. The Home Screen icon opens the browser-based FaceScan interface; camera permission and internet access for model assets are still needed. It does not provide native ARKit or TrueDepth depth access, offline support, or clinical validation.
+
 ## Workflow
 1. Open the app in an HTTPS browser (or serve this folder locally).
 2. Import an existing V2, V3 or V4 JSON report, or start the camera.

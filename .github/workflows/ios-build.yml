@@ -9,10 +9,14 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15
-    timeout-minutes: 15
+    runs-on: macos-15-intel
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          swift --version
       - name: Model math checks
         run: |
           swiftc ios/FaceScanNative/ResearchModel.swift ios/Tests/ResearchModelChecks.swift -o /tmp/facescan-model-checks
@@ -22,3 +26,6 @@ jobs:
       - name: Compile unsigned iPhone simulator app
         run: |
           xcodebuild -project ios/FaceScanNative.xcodeproj -scheme FaceScanNative -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/facescan-build CODE_SIGNING_ALLOWED=NO build
+      - name: Compile unsigned physical iPhone target
+        run: |
+          xcodebuild -project ios/FaceScanNative.xcodeproj -scheme FaceScanNative -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath /tmp/facescan-device CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
