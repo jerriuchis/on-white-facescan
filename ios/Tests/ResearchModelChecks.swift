@@ -46,6 +46,25 @@ struct ModelChecks {
                                estimatedCameraDistanceM:s.estimatedCameraDistanceM,trueDepthHardwareAvailable:true)
         }
         let captures = [capture(.rest,1,0),capture(.smile,1,0.004),capture(.smile,2,0.006)]
+        let emptyProgress = StudyProgress(captures: [])
+        precondition(emptyProgress.nextPose == .rest && emptyProgress.canCapture(.rest))
+        precondition(!emptyProgress.canCapture(.smile) && !emptyProgress.complete)
+        let partial = StudyProgress(captures: captures)
+        precondition(partial.completedCaptures == 3 && partial.requiredCaptures == 12)
+        precondition(partial.missingCounts["Rest"] == 2 && partial.missingCounts["Frown"] == 3)
+        precondition(!partial.neutralReady && !partial.canCapture(.smile))
+        let baseline = (1...3).map { capture(.rest,$0,0) }
+        let neutralReady = StudyProgress(captures: baseline)
+        precondition(neutralReady.neutralReady && !neutralReady.canCapture(.rest))
+        precondition(neutralReady.nextPose == .browRaise && neutralReady.canCapture(.smile))
+        let complete = FacialPose.allCases.flatMap { pose in (1...3).map { capture(pose,$0,0) } }
+        let full = StudyProgress(captures: complete)
+        precondition(full.complete && full.nextPose == nil && full.completedCaptures == 12)
+        precondition(FacialPose.allCases.allSatisfy { !full.canCapture($0) })
+        let overcount = StudyProgress(captures: complete + [capture(.rest,4,0)])
+        precondition(overcount.completedCaptures == 12 && !overcount.canCapture(.rest))
+        let restAnalysis = PoseAnalysis(pose:.rest,captures:[capture(.rest,1,0)])
+        precondition(restAnalysis.meanDisplacement == 0 && restAnalysis.repeatScatter == nil)
         let result = PoseAnalysis(pose:.smile,captures:captures)
         precondition(result.count == 2 && result.neutralCount == 1)
         precondition(abs((result.meanDisplacement ?? -1)-5) < 0.000001)
@@ -55,6 +74,10 @@ struct ModelChecks {
         let json = try JSONSerialization.jsonObject(with:encoded) as! [String:Any]
         precondition(json["clinicalUse"] as? Bool == false)
         precondition((json["captures"] as? [[String:Any]])?.count == 3)
-        print("PASS: stable and unstable windows, frame gaps, invalid topology, movement, repeatability, and report metadata")
+        let reportProgress = json["protocolProgress"] as! [String:Any]
+        precondition(reportProgress["complete"] as? Bool == false)
+        precondition(reportProgress["completedCaptures"] as? Int == 3)
+        precondition(json["acquisitionProtocol"] as? String == "guided-repeat-v1")
+        print("PASS: stable and unstable windows, frame gaps, invalid topology, movement, repeatability, guided protocol, and report metadata")
     }
 }
