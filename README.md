@@ -4,7 +4,7 @@ A browser-based facial movement research prototype for synthetic or non-patient 
 
 ## Native iPhone prototype
 
-[ON WHITE FaceScan Native / 01](ios/README.md) is a separate SwiftUI + ARKit Xcode project with estimated 3D face mesh tracking, guided capture, research exports and a synthetic demo. Requires Apple development signing for physical-device installation. The web app remains unchanged.
+[ON WHITE FaceScan Native / 02](ios/README.md) is a separate SwiftUI Xcode project with two modes: ARKit Motion for estimated 3D face tracking, and the AVFoundation TrueDepth Lab for calibrated, sampled sensor depth, point clouds and rigid reference-object research tests. Includes local exports and synthetic demos. Requires Apple development signing for physical-device installation. The web app remains unchanged.
 
 ## Workflow
 1. Open the app in an HTTPS browser (or serve this folder locally).

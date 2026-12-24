@@ -17,6 +17,8 @@ jobs:
         run: |
           swiftc ios/FaceScanNative/ResearchModel.swift ios/Tests/ResearchModelChecks.swift -o /tmp/facescan-model-checks
           /tmp/facescan-model-checks
+          swiftc ios/FaceScanNative/ResearchModel.swift ios/FaceScanNative/DepthModel.swift ios/Tests/DepthModelChecks.swift -o /tmp/facescan-depth-checks
+          /tmp/facescan-depth-checks
       - name: Compile unsigned iPhone simulator app
         run: |
           xcodebuild -project ios/FaceScanNative.xcodeproj -scheme FaceScanNative -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/facescan-build CODE_SIGNING_ALLOWED=NO build

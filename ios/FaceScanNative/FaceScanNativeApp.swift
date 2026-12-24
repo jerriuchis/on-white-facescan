@@ -5,12 +5,18 @@ import UniformTypeIdentifiers
 @main
 struct FaceScanNativeApp: App {
     var body: some Scene {
-        WindowGroup { FaceScanHome() }
+        WindowGroup {
+            TabView {
+                FaceScanHome().tabItem { Label("Motion",systemImage:"faceid") }
+                DepthLabView().tabItem { Label("Depth lab",systemImage:"scope") }
+            }.tint(Color(red:0.09,green:0.09,blue:0.085))
+        }
     }
 }
 
 struct ResearchDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.json, .plainText] }
+    static var plyType: UTType { UTType(filenameExtension:"ply") ?? UTType(exportedAs:"com.onwhite.facescan.ply",conformingTo:.plainText) }
+    static var readableContentTypes: [UTType] { [.json, .plainText, plyType] }
     var data: Data
     init(data: Data = Data()) { self.data = data }
     init(configuration: ReadConfiguration) throws {
@@ -64,6 +70,7 @@ struct FaceScanHome: View {
         .foregroundStyle(ink)
         .preferredColorScheme(.light)
         .onReceive(tick) { _ in store.refreshFreshness() }
+        .onDisappear { store.stop(message: "Motion camera stopped. Export and clear before restarting if scans exist.") }
         .onChange(of: scenePhase) { phase in
             if phase == .background { store.stop(message: "Camera paused in background. Export and clear before restarting if scans exist.") }
         }
